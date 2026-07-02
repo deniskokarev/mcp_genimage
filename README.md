@@ -6,6 +6,89 @@ Designed to be paired with [Open WebUI](https://github.com/open-webui/open-webui
 
 ---
 
+## Configuration
+
+Machine-specific settings live in `env.yaml` (copy to `env.local.yaml` to override without touching committed defaults):
+
+```yaml
+mcp:
+  host: 127.0.0.1
+  port: 9092
+
+comfy:
+  url: http://localhost:8188
+  timeout: 600            # seconds to wait for a render
+
+flavors:
+  - name: photo           # default flavor → exposed as `gen_image`
+    default: true
+    workflow: workflows/photo.json
+    description: Generate a photorealistic image from a text prompt.
+    width: 1024
+    height: 1024
+```
+
+Each flavor's `description` becomes that tool's MCP description (what the model reads to pick a flavor); `width`/`height` fix the render size for that flavor. The tool itself takes only `prompt` (R1).
+
+---
+
+## Quick start
+
+```bash
+python -m venv .venv
+.venv/bin/pip install -r requirements.txt
+
+# Start the MCP server (auth on; token written to mcp_token.txt on first run)
+./run_mcp.sh
+```
+
+Point ComfyUI at a running instance via `env.yaml` (`comfy.url`), then connect Open WebUI (see below).
+
+---
+
+## Connecting to Open WebUI
+
+The screenshots below are from Open WebUI **v0.9**:
+
+1. Open **Admin Panel → Settings → Integrations → Manage Tool Servers** and click
+   **+** to add a connection.
+
+2. In the connection dialog, set:
+   - **Type:** click the value (top-right) and switch it from `OpenAPI` to
+     **`MCP (Streamable HTTP)`**. This is the important step.
+   - **URL:** `http://127.0.0.1:9092/mcp` (the `/mcp` path matters; port is
+     `mcp.port` from `env.yaml`).
+   - **Auth:** select **Bearer** and paste the contents of `mcp_token.txt` into
+     the Key field.
+
+   ![Add MCP connection](img/owui-1-add-connection.png)
+
+3. *(Optional)* Click **Access** to control which users or groups may use the
+   tool — leave it public, or scope it to specific groups.
+
+   ![Access control](img/owui-2-access-control.png)
+
+4. **Save.** The server appears under Manage Tool Servers.
+
+   ![Manage Tool Servers](img/owui-3-tool-servers.png)
+
+5. In a chat, enable the tool for the conversation: click the **tiles** icon
+   in the message bar and toggle **GenImage** on. The model can now call it.
+
+   ![Enable tool in chat](img/owui-4-enable-in-chat.png)
+
+Then just describe the image you want in natural language — the model detects the
+request and calls the tool on its own. For example:
+
+> Create a digital semi-realistic art photo of a Northern California pebble beach.
+> Rocks and redwood trees in the background. Bright sun, medium-sized clear-water
+> waves. A white sailing yacht on the horizon.
+
+A correct connection shows `POST /mcp → initialize`, `202` for
+`notifications/initialized`, then `ListToolsRequest` in the server log.
+
+---
+
 ## Requirements
 
 ### R1 — `gen_image` tool
@@ -62,91 +145,3 @@ Designed to be paired with [Open WebUI](https://github.com/open-webui/open-webui
   - placeholder substitution (`_PROMPT_`/`_WIDTH_`/`_HEIGHT_`/`_SEED_`) produces a valid workflow;
   - `gen_image` returns an image content block end-to-end against the mock ComfyUI;
   - each flavor maps to its configured workflow.
-
----
-
-## Configuration
-
-Machine-specific settings live in `env.yaml` (copy to `env.local.yaml` to override without touching committed defaults):
-
-```yaml
-mcp:
-  host: 127.0.0.1
-  port: 9092
-
-comfy:
-  url: http://localhost:8188
-  timeout: 600            # seconds to wait for a render
-
-flavors:
-  - name: photo           # default flavor → exposed as `gen_image`
-    default: true
-    workflow: workflows/photo.json
-    description: Generate a photorealistic image from a text prompt.
-    width: 1024
-    height: 1024
-
-  - name: anima           # → exposed as `gen_image_anima`
-    workflow: workflows/anima.json
-    description: Generate a cartoonish / anime-style image from a text prompt.
-    width: 1024
-    height: 1024
-
-  # Sizes are chosen by adding flavors, e.g.:
-  # - name: photo_2m      # → exposed as `gen_image_photo_2m`
-  #   workflow: workflows/photo.json
-  #   description: Generate a larger (~2 MP) photorealistic image from a text prompt.
-  #   width: 1536
-  #   height: 1536
-```
-
-Each flavor's `description` becomes that tool's MCP description (what the model reads to pick a flavor); `width`/`height` fix the render size for that flavor. The tool itself takes only `prompt` (R1).
-
----
-
-## Quick start
-
-```bash
-python -m venv .venv
-.venv/bin/pip install -r requirements.txt
-
-# Start the MCP server (auth on; token written to mcp_token.txt on first run)
-./run_mcp.sh
-# equivalently: PYTHONPATH=src .venv/bin/python -m dkv.genimage
-# any flag is passed through, e.g. ./run_mcp.sh --port 9099 --DANGER-disable-auth
-```
-
-Point ComfyUI at a running instance via `env.yaml` (`comfy.url`), then connect Open WebUI (see below).
-
----
-
-## Connecting to Open WebUI
-
-Requires **Open WebUI ≥ 0.6.31** (native MCP support).
-
-1. **⚙️ Admin Settings → External Tools → + (Add Connection)**.
-2. At the top-right of the dialog, click the **Type** value and switch it from
-   `OpenAPI` to **`MCP (Streamable HTTP)`**. This is the critical step — left on
-   `OpenAPI`, WebUI probes `.../mcp/openapi.json` and gets a 404, since this
-   server speaks JSON-RPC at `POST /mcp`, not OpenAPI.
-3. **URL:** `http://127.0.0.1:9092/mcp` (the `/mcp` path matters; port is
-   `mcp.port` from `env.yaml`).
-4. **Auth:** select **Bearer** and paste the contents of `mcp_token.txt` into the
-   Key field. Don't pick Bearer with an empty key — WebUI then sends an empty
-   `Authorization` header and the server replies 401.
-5. **Save.** `gen_image` and `gen_image_anima` appear as callable tools.
-
-A correct connection shows `POST /mcp → initialize`, `202` for
-`notifications/initialized`, then `ListToolsRequest` in the server log.
-
-If your Open WebUI predates 0.6.31, the `MCP (Streamable HTTP)` type won't exist;
-bridge the server through [`mcpo`](https://github.com/open-webui/mcpo) and
-register that as an OpenAPI tool server instead.
-
----
-
-## Non-goals
-
-- No local file serving or browsing.
-- No LLM-in-the-loop integration tests.
-- No image-to-image, upscaling, or captioning.
