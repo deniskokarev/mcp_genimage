@@ -63,7 +63,7 @@ The screenshots below are from Open WebUI **v0.9**:
 
    ![Add MCP connection](img/owui-1-add-connection.png)
 
-3. *(Optional)* Click **Access** to control which users or groups may use the
+3. Click **Access** to control which users or groups may use the
    tool — leave it public, or scope it to specific groups.
 
    ![Access control](img/owui-2-access-control.png)
@@ -84,8 +84,7 @@ request and calls the tool on its own. For example:
 > Rocks and redwood trees in the background. Bright sun, medium-sized clear-water
 > waves. A white sailing yacht on the horizon.
 
-A correct connection shows `POST /mcp → initialize`, `202` for
-`notifications/initialized`, then `ListToolsRequest` in the server log.
+*Confirm the session in the log:* `Processing request of type ListToolsRequest`
 
 ---
 
